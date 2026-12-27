@@ -1,7 +1,7 @@
 // 3D view. Loaded only when opened, because three.js is large.
 import * as THREE from 'three';
 import { OrbitControls } from '../vendor/OrbitControls.js';
-import { POSES, partLocal } from './body.js';
+import { POSES } from './body.js';
 import { armsOf, SUITS } from './render2d.js';
 
 const V = ([x, y, z]) => new THREE.Vector3(x, z, -y);
@@ -55,14 +55,10 @@ export function create3D(host) {
     pt.atoms.forEach((a, i) => {
       const p = people[i], A = POSES[a.from || a.p].joints, B = POSES[a.to || a.p].joints, k = a.mix ?? 0;
       const J = (n, side = 1) => { const u = A[n], v = B[n]; return V([(u[0] + (v[0] - u[0]) * k) * side, u[1] + (v[1] - u[1]) * k, u[2] + (v[2] - u[2]) * k]); };
-      p.g.position.set(a.x, 0, -a.y); p.g.rotation.y = a.h;
+      p.g.position.set(a.x, a.z || 0, -a.y); p.g.rotation.y = a.h;
       const arms = armsOf(pt, i), shL = J('sh', -1), shR = J('sh', 1), hipL = J('hip', -1), hipR = J('hip', 1), neck = shL.clone().lerp(shR, .5), pel = hipL.clone().lerp(hipR, .5);
       arms.forEach((m, h) => {
-        const side = h ? 1 : -1, s = J('sh', side), restZ = J('hand', side).y, q = p.arms[h];
-        const grip = pt.grips.find(g => (g[0] === i && g[1] === h) || (g[2] === i && g[3] === h));
-        let z = restZ;
-        if (grip) z = restZ + ((grip[3] < 2 ? 0 : partLocal(pt.atoms[grip[2]].p, grip[3])[2] + .06) - restZ) * (grip[4] ?? 1);
-        const hand = V([m.hand[0], m.hand[1], z]), elbow = V([m.elbow[0], m.elbow[1], (z + J('elbow', side).y) / 2]);
+        const s = J('sh', h ? 1 : -1), q = p.arms[h], hand = V(m.hand), elbow = V(m.elbow);
         span(q.u, s, elbow); span(q.f, elbow, hand); q.hand.position.copy(hand); q.hand.scale.setScalar(.07); q.s.position.copy(s); q.s.scale.setScalar(.085);
       });
       p.legs.forEach((q, h) => { const s = h ? 1 : -1, a0 = J('hip', s), b = J('knee', s), c = J('foot', s); span(q.t, a0, b); span(q.s, b, c); q.foot.position.copy(c); q.foot.scale.setScalar(.095); });
@@ -80,15 +76,18 @@ export function create3D(host) {
     });
     draw();
   }
-  function frame(pt) {
-    const r = Math.max(1.6, ...pt.atoms.map(a => Math.hypot(a.x, a.y) + .8)), fit = r / Math.tan(cam.fov * Math.PI / 360) / Math.min(1, cam.aspect) * .98;
-    cam.position.set(fit * .28, fit * .62, fit * .74); ctl.target.set(0, 0, 0); ctl.update(); draw();
+  // how much there is to show: heights differ when someone holds a leg or foot
+  function extent(pt) {
+    const lo = a => ({ up: 1, down: .4 }[a.p] ?? .3), hi = a => ({ up: .75, down: 1.6 }[a.p] ?? .5), Z = pt.atoms.map(a => a.z || 0);
+    const bottom = Math.min(...pt.atoms.map((a, i) => Z[i] - lo(a))), top = Math.max(...pt.atoms.map((a, i) => Z[i] + hi(a)));
+    const wide = Math.max(1.6, ...pt.atoms.map(a => Math.hypot(a.x, a.y) + .8)), tall = (top - bottom) / 2, t = Math.tan(cam.fov * Math.PI / 360);
+    return { mid: (top + bottom) / 2, dist: Math.max(wide / Math.min(1, cam.aspect), tall * 1.25, wide * .62 + tall * .8) / t * .98 + (tall > 1.2 ? tall : 0), side: Math.max(wide / cam.aspect, tall * 1.3) / t + wide };
   }
+  function aim(e, x, y, z) { cam.position.set(x, y + e.mid, z); ctl.target.set(0, e.mid, 0); ctl.update(); draw(); }
+  function frame(pt) { const e = extent(pt), d = e.dist; aim(e, d * .28, d * .62, d * .74); }
   function view(kind, pt) {
-    const d = cam.position.length();
-    if (kind === 'top') cam.position.set(0, d, .01); if (kind === 'side') cam.position.set(0, d * .06, d); if (kind === 'below') cam.position.set(.01, -Math.min(d, 28), d * .25);
-    if (kind === 'angle') return frame(pt);
-    ctl.target.set(0, 0, 0); ctl.update(); draw();
+    const e = extent(pt), d = e.dist;
+    if (kind === 'top') aim(e, 0, d, .01); else if (kind === 'side') aim(e, 0, e.side * .06, e.side); else if (kind === 'below') aim(e, .01, -Math.min(d, 28), d * .25); else frame(pt);
   }
   function draw() { if (shown) renderer.render(scene, cam); }
   const ro = new ResizeObserver(() => { const w = host.clientWidth, h = host.clientHeight; if (!w || !h) return; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); draw(); });

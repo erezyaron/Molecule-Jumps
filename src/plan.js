@@ -70,7 +70,7 @@ export function tween(a, b, t) {
   const open = 1 + .14 * Math.sin(Math.PI * e); // breathe outwards so paths do not cut through people
   return {
     ...(t < .5 ? a : b), bonds: t < .15 ? a.bonds : t > .85 ? b.bonds : [],
-    atoms: a.atoms.map((p, i) => { const q = b.atoms[i]; return { x: (p.x + (q.x - p.x) * e) * open, y: (p.y + (q.y - p.y) * e) * open, h: p.h + wrap(q.h - p.h) * e, p: e < .5 ? p.p : q.p, from: p.p, to: q.p, mix: e, el: e < .5 ? p.el : q.el }; }),
+    atoms: a.atoms.map((p, i) => { const q = b.atoms[i]; return { x: (p.x + (q.x - p.x) * e) * open, y: (p.y + (q.y - p.y) * e) * open, z: (p.z || 0) + ((q.z || 0) - (p.z || 0)) * e, h: p.h + wrap(q.h - p.h) * e, p: e < .5 ? p.p : q.p, from: p.p, to: q.p, mix: e, el: e < .5 ? p.el : q.el }; }),
     grips: (t < .5 ? hold : take).filter(g => g[4] > .01),
   };
 }

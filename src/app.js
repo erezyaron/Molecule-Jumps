@@ -1,5 +1,5 @@
-import { POSES, POSE_KEYS, partName, partLocal, toWorld, isStretched, gripLength, REACH } from './body.js';
-import { FLOWS, solve, relax, recentre, dockOne } from './solver.js';
+import { POSES, POSE_KEYS, partName, partsOf, setLevels, gripAt, armOf, toWorld, isStretched, gripLength, REACH } from './body.js';
+import { FLOWS, solve, relax, recentre, dockOne, heal } from './solver.js';
 import { fitAfter, transition, tween, rotatePoint, mirrorPoint, freefall, minBreakoff, pointWarnings } from './plan.js';
 import { MOLECULES, byId, SIZES, KINDS, ORIENTATIONS, EFFORT, makePoint, makeJump, posesFor, jumpName } from './generate.js';
 import { pointSVG, bounds, SUITS, ELEMENTS, esc } from './render2d.js';
@@ -15,7 +15,7 @@ const pt = () => S.jump.points[S.cur];
 /** Run an edit as one undo step. */
 function commit(fn) {
   const before = JSON.stringify(S.jump);
-  fn();
+  fn(); S.jump.points.forEach(setLevels);
   if (JSON.stringify(S.jump) === before) return render();
   S.undo.push(before); if (S.undo.length > 80) S.undo.shift(); S.redo = [];
   retitle(); render();
@@ -167,7 +167,7 @@ const opts = (o, v) => Object.entries(o).map(([k, l]) => `<option value="${k}"${
 
 function drawPanel() {
   const p = pt(), P = S.jump.points, k = S.cur, i = S.sel, lib = byId.get(p.mol);
-  const loose = p.bonds.filter(([a, b]) => !linked(p, a, b)).length, far = p.grips.filter(g => isStretched(p.atoms, g)).length;
+  const loose = p.bonds.filter(([a, b]) => !linked(p, a, b)).length, far = p.grips.filter(g => isStretched(p, g)).length;
   let h = '';
   document.querySelector('main').classList.toggle('picked', i >= 0);
   if (i >= 0) {
@@ -255,9 +255,9 @@ $('top').addEventListener('pointermove', e => {
   if (D.kind === 'move') { S.sel = D.i; const a = p.atoms[D.i]; a.x = pos[0] + D.off[0]; a.y = pos[1] + D.off[1]; }
   if (D.kind === 'turn') { const a = p.atoms[S.sel]; let h = Math.atan2(-(pos[0] - a.x), pos[1] - a.y); const s = Math.PI / 12; if (!e.shiftKey) h = Math.round(h / s) * s; a.h = h; }
   if (D.kind === 'hand') {
-    const me = S.sel, busy = new Set(freeHand(p, me, D.hand).flatMap(g => [g[0] * 6 + g[1], g[2] * 6 + g[3]]));
+    const me = S.sel, busy = new Set(freeHand(p, me, D.hand).flatMap(g => [g[0] * 8 + g[1], g[2] * 8 + g[3]]));
     D.targets = []; let hot = null;
-    p.atoms.forEach((a, j) => { if (j !== me) for (let q = 0; q < 6; q++) if (!busy.has(j * 6 + q)) { const w = toWorld(a, partLocal(a.p, q)), t = { j, q, at: w, d: Math.hypot(w[0] - pos[0], w[1] - pos[1]) }; D.targets.push(t); if (t.d < .38 && (!hot || t.d < hot.d)) hot = t; } });
+    p.atoms.forEach((a, j) => { if (j !== me) for (const q of partsOf(a.p)) if (!busy.has(j * 8 + q)) { const w = q < 2 ? toWorld(a, armOf(p, j, q).hand) : gripAt(p, [me, D.hand, j, q]), t = { j, q, at: w, d: Math.hypot(w[0] - pos[0], w[1] - pos[1]) }; D.targets.push(t); if (t.d < .38 && (!hot || t.d < hot.d)) hot = t; } });
     if (hot) hot.hot = true; D.hot = hot;
     D.rubber = [toWorld(p.atoms[me], [(D.hand ? 1 : -1) * .2, .15]), hot ? hot.at : pos];
   }
@@ -272,14 +272,14 @@ const drop = e => {
   if (D.kind === 'hand') {
     const old = p.grips.length; p.grips = freeHand(p, S.sel, D.hand);
     if (D.hot) {
-      p.grips.push([S.sel, D.hand, D.hot.j, D.hot.q]);
-      if (gripLength(p.atoms[S.sel], D.hand, p.atoms[D.hot.j], D.hot.q) > REACH) relax(p.atoms, p.grips, 60);
+      p.grips.push([S.sel, D.hand, D.hot.j, D.hot.q]); setLevels(p);
+      if (gripLength(p, p.grips.at(-1)) > REACH) relax(p.atoms, p.grips, 60);
     }
     if (!D.hot && old === p.grips.length) return render();
     // bonds follow grips
     p.bonds = p.bonds.filter(([a, b]) => linked(p, a, b)); if (D.hot && !p.bonds.some(b => b.includes(D.hot.j) && b.slice(0, 2).includes(S.sel) && b.slice(0, 2).includes(D.hot.j))) p.bonds.push([S.sel, D.hot.j, 1]);
   }
-  edited(p); S.undo.push(D.before); S.redo = []; retitle(); render();
+  edited(p); setLevels(p); S.undo.push(D.before); S.redo = []; retitle(); render();
 };
 // a finger on a flyer drags the flyer; anywhere else on the stage it scrolls the page
 $('top').addEventListener('touchstart', e => { if (e.target.closest('.fly,.hand,.turn')) e.preventDefault(); }, { passive: false });
@@ -311,7 +311,7 @@ $('panel').addEventListener('click', e => {
   if (b.dataset.act) ACT[b.dataset.act](); else if (b.dataset.flow) commit(() => resolveAt(S.cur, { flow: b.dataset.flow })); else if (b.dataset.release) release(+b.dataset.release);
 });
 $('panel').addEventListener('change', e => {
-  if (e.target.id === 'f-pose') commit(() => { const p = pt(); p.atoms[S.sel].p = e.target.value; edited(p); relax(p.atoms, p.grips, 40); });
+  if (e.target.id === 'f-pose') commit(() => { const p = pt(); p.atoms[S.sel].p = e.target.value; edited(p); heal(p); relax(p.atoms, p.grips, 40); });
   if (e.target.id === 'f-el') commit(() => { const p = pt(); p.atoms[S.sel].el = e.target.value; edited(p); });
 });
 $('panel').addEventListener('toggle', e => { if (e.target.id === 'grip-list') gripsOpen = e.target.open; }, true);
@@ -415,7 +415,7 @@ function fillSaved() {
   if (!$('s-list')) return;
   $('s-list').innerHTML = S.saved.map(r => { let j; try { j = clean(r.jump); } catch { return ''; } return `<div>${mini(j.points[0])}<div><b>${esc(j.name)}</b><p class="small">${j.n}-way, ${esc(ORIENTATIONS[j.orientation]?.label ?? '')}, ${j.points.length} ${j.points.length > 1 ? 'points' : 'point'}</p></div><span><button data-o="${esc(r.id)}">Open</button><button data-x="${esc(r.id)}">Delete</button></span></div>`; }).join('') || '<p>No saved jumps yet. Press Save on one you like.</p>';
 }
-function load(j) { $('dlg').close(); stop(); commit(() => { S.jump = j; S.cur = 0; S.T = 0; S.sel = -1; autoName = ''; }); }
+function load(j) { $('dlg').close(); stop(); commit(() => { j.points.forEach(heal); S.jump = j; S.cur = 0; S.T = 0; S.sel = -1; autoName = ''; }); }
 
 function sheetSVG() {
   const J = S.jump, P = J.points, cols = P.length === 1 ? 1 : P.length === 2 || P.length === 4 ? 2 : 3, W = 1500, cw = (W - 80 - (cols - 1) * 24) / cols, ch = Math.min(cw * .92, 620), rows = Math.ceil(P.length / cols);
@@ -451,7 +451,7 @@ $('open-sheet').onclick = async () => {
 stop();
 store = openStore((rows, synced) => { S.saved = rows; S.synced = synced; fillSaved(); });
 const boot = d => {
-  let had = null; try { if (d?.jump) had = clean(d.jump); } catch { /* start fresh */ }
+  let had = null; try { if (d?.jump) had = clean(d.jump); had.points.forEach(heal); } catch { /* start fresh */ }
   if (LOOKS[d?.look]) S.look = d.look; if (EFFORT[d?.effort]) S.effort = d.effort; if (Array.isArray(d?.kinds)) S.kinds = d.kinds.filter(k => KINDS[k]);
   S.loop = !!d?.loop; $('loop').checked = S.loop;
   if (had) { S.jump = had; autoName = d.autoName || ''; S.cur = S.T = Math.min(had.points.length - 1, Math.max(0, d.cur | 0)); }

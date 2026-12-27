@@ -31,7 +31,8 @@ const cache = new Map();
 export function makePoint(mol, orientation, flow = 'auto', seed = 1) {
   const k = [mol.id, orientation, flow, seed].join('|');
   if (!cache.has(k)) {
-    const r = solve(mol, posesFor(mol, orientation), { flow, seed: hash(k) });
+    let r = null;
+    for (let t = 0; t < (flow === 'auto' ? 6 : 1) && (!r || r.missing); t++) { const q = solve(mol, posesFor(mol, orientation), { flow, seed: hash(k) + t }); if (!r || q.missing < r.missing) r = q; }
     cache.set(k, { mol: mol.id, name: mol.name, formula: mol.formula, flow, seed, bonds: mol.bonds, grips: r.grips, missing: r.missing,
       atoms: r.atoms.map((a, i) => ({ ...a, el: mol.el[i] })) });
   }
