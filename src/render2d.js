@@ -1,5 +1,5 @@
 // Draws a point as SVG, seen from above. One geometry, three looks: sky, card, model.
-import { POSES, joint, toWorld, gripAt, armOf, isStretched, sideOf } from './body.js';
+import { POSES, joint, toWorld, gripAt, armOf, isStretched, levelsOf, sideOf } from './body.js';
 
 export const SUITS = ['#e8432d', '#1f6fe0', '#ffc21a', '#12a08a', '#f0559a', '#ff8a1f', '#7b4fd0', '#43b9ea', '#8a1f3c', '#5f8f1f', '#1b2f6b', '#c98a4b',
   '#e88a8a', '#0f6b5c', '#b9d63a', '#a13fb0', '#3a3f4a', '#e0b8d8', '#a84a10', '#6fd0b8', '#5a78a8', '#d8b400', '#7a5a48', '#b0c4d8'];
@@ -92,9 +92,11 @@ export function pointSVG(pt, o) {
       const p = gripAt(pt, g), bad = isStretched(pt, g);
       out.push(`<circle cx="${f(p[0])}" cy="${f(-p[1])}" r="${look === 'card' ? .085 : .08}" fill="${bad ? '#ff2d2d' : look === 'card' ? '#111' : '#f6e3cf'}" stroke="${look === 'card' ? '#111' : '#3a2a20'}" stroke-width=".03" pointer-events="none"/>`);
     }
+    const lev = levelsOf(pt);
     if (tags) pt.atoms.forEach((a, i) => {
+      const hi = lev[i] > 0;
       const flat = POSES[a.p].family === 'flat', [x, y] = toWorld(a, flat ? [0, -.12] : [0, a.p === 'up' ? -.06 : -.04]), c = look === 'card' ? '#fff' : colorOf(i);
-      out.push(`<g transform="translate(${f(x)} ${f(-y)})" pointer-events="none"><circle r=".155" fill="${look === 'card' ? '#fff' : '#fff'}" stroke="${look === 'card' ? '#111' : mixc(c, .5, 0)}" stroke-width=".03"/><text y=".075" text-anchor="middle" font-size="${i > 8 ? .19 : .22}" font-weight="700" fill="#111">${i + 1}</text></g>`);
+      out.push(`<g transform="translate(${f(x)} ${f(-y)})" pointer-events="none">${hi ? `<path d="M-.1 -.17L0 -.3L.1 -.17z" fill="#111"/>` : ''}<circle r=".155" fill="${hi ? '#111' : '#fff'}" stroke="${look === 'card' ? '#111' : mixc(c, .5, 0)}" stroke-width=".03"/><text y=".075" text-anchor="middle" font-size="${i > 8 ? .19 : .22}" font-weight="700" fill="${hi ? '#fff' : '#111'}">${i + 1}</text></g>`);
     });
   }
   if (tags && o.names) pt.atoms.forEach((a, i) => {

@@ -63,7 +63,7 @@ export function clean(j) {
     notes: str(j.notes, 2000),
     points: j.points.map(p => {
       if (p.atoms.length !== n) throw new Error('This jump code is damaged.');
-      return { mol: str(p.mol, 60), name: str(p.name, 60), formula: str(p.formula, 30), flow: str(p.flow, 8), seed: int(p.seed ?? 1, 1e9), keep: !!p.keep, missing: int(p.missing ?? 0, 99),
+      return { mol: str(p.mol, 60), name: str(p.name, 60), formula: str(p.formula, 30), flow: str(p.flow, 8), levels: str(p.levels || 'auto', 8), seed: int(p.seed ?? 1, 1e9), keep: !!p.keep, missing: int(p.missing ?? 0, 99),
         atoms: p.atoms.map(a => ({ x: num(a.x, -60, 60), y: num(a.y, -60, 60), h: num(a.h, -7, 7), z: num(a.z ?? 0, -20, 20), p: ['belly', 'back', 'up', 'down'].includes(a.p) ? a.p : 'belly', el: /^[A-Z][a-z]?$/.test(a.el) ? a.el : 'C' })),
         bonds: p.bonds.map(b => [int(b[0], n - 1), int(b[1], n - 1), Math.max(1, int(b[2], 3))]), grips: p.grips.map(g => [int(g[0], n - 1), int(g[1], 1), int(g[2], n - 1), int(g[3], 7)]) };
     }),

@@ -1,5 +1,5 @@
 // Everything about moving between points: who goes where, how far, and how long there is to do it.
-import { POSES, wrap } from './body.js';
+import { POSES, wrap, levelsOf } from './body.js';
 
 /** Hungarian assignment: returns row -> column with the least total cost. */
 export function hungarian(C) {
@@ -39,7 +39,7 @@ export function permutePoint(pt, perm) {
   };
 }
 
-const moveCost = (a, b) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2 + .35 * wrap(a.h - b.h) ** 2 + (a.p === b.p ? 0 : 2);
+const moveCost = (a, b) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2 + ((a.z || 0) - (b.z || 0)) ** 2 + .35 * wrap(a.h - b.h) ** 2 + (a.p === b.p ? 0 : 2);
 
 /** Turn, flip and re-slot the next point so the group as a whole moves as little as possible. */
 export function fitAfter(prev, next) {
@@ -54,11 +54,11 @@ export function fitAfter(prev, next) {
 }
 
 export function transition(a, b) {
-  const moves = a.atoms.map((p, i) => Math.hypot(p.x - b.atoms[i].x, p.y - b.atoms[i].y));
+  const moves = a.atoms.map((p, i) => Math.hypot(p.x - b.atoms[i].x, p.y - b.atoms[i].y, (p.z || 0) - (b.atoms[i].z || 0)));
   const turns = a.atoms.map((p, i) => Math.abs(wrap(p.h - b.atoms[i].h)));
   const flips = a.atoms.filter((p, i) => p.p !== b.atoms[i].p).length;
   const n = moves.length, mean = moves.reduce((s, x) => s + x, 0) / n, turn = turns.reduce((s, x) => s + x, 0) / n;
-  const max = Math.max(...moves), effort = mean + turn * .45 + max * .25 + flips / n * 1.5 + Math.max(0, n - 4) * .03;
+  const max = Math.max(...moves), effort = mean + turn * .45 + max * .25 + flips / n * 1.5 + Math.max(0, n - 4) * .03 + Math.max(...levelsOf(b)) * .5;
   return { moves, turns, mean, max, far: moves.indexOf(max), bigTurns: turns.filter(t => t > Math.PI / 2 + .1).length, flips, effort,
     level: effort < 1.35 ? 'Easy' : effort < 2.3 ? 'Medium' : 'Hard' };
 }

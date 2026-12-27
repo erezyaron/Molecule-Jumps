@@ -7,7 +7,8 @@ Benzene is a 6-way star. Cyclobutane with everyone in a pinwheel is a donut. Caf
 ## What it does
 
 - **Jump ideas** for 2 to 24 people, 1 to 12 points, in six orientations: belly, back, head-up, head-down, belly + back, up + down. Choose how hard the transitions should be and which kinds of molecule to use.
-- **228 shapes** from 156 real molecules, with geometry computed by RDKit. Many come as a skeleton and with hydrogens.
+- **234 shapes** from 162 real molecules, with geometry computed by RDKit. Many come as a skeleton and with hydrogens.
+- **Levels**: hard head-up and head-down jumps dock people on feet, or fly a closed ring above the others. Prismanes and cubane are two stacked rings.
 - **Editing**: drag flyers, turn them, drag a hand onto someone to take a grip, add or remove people, change facing, undo and redo.
 - **Playback** in 2D or 3D. Between points everyone gets the slot that keeps total movement lowest.
 - **Three looks**: Sky, Dive card (black and white, for printing) and Model kit (ball and stick).

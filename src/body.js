@@ -152,4 +152,11 @@ export function bodyGap(f, g) {
   return Math.min(ptSeg(a, c, d), ptSeg(b, c, d), ptSeg(c, a, b), ptSeg(d, a, b));
 }
 export const CLEAR = { flat: .5, vertical: .62 };
-export const clearance = (f, g) => (CLEAR[POSES[f.p].family] + CLEAR[POSES[g.p].family]) / 2;
+// people on different levels can fly closer together than people side by side
+export const clearance = (f, g) => Math.abs((f.z || 0) - (g.z || 0)) > .8 && POSES[f.p].family === 'vertical' && POSES[g.p].family === 'vertical' ? .45 : (CLEAR[POSES[f.p].family] + CLEAR[POSES[g.p].family]) / 2;
+/** Which level each flyer is on, 0 being the lowest. */
+export function levelsOf(pt) {
+  const z = pt.atoms.map(a => a.z || 0), out = z.map(() => 0); let level = 0, last = null;
+  for (const i of z.map((_, i) => i).sort((a, b) => z[a] - z[b])) { if (last !== null && z[i] - last > .45) level++; out[i] = level; last = z[i]; }
+  return out;
+}

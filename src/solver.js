@@ -1,7 +1,7 @@
 // Turns a molecule into a flyable formation: atoms -> flyers, bonds -> grips.
 // 1. find the shape's symmetry   2. search headings (kept symmetric)
 // 3. hand out grips              4. nudge bodies so every grip is in reach
-import { POSES, REACH, ARM, wrap, toLocal, joint, sideOf, shoulderWorld, gripPoint, gripAt, partsOf, setLevels, isStretched, bodyGap, clearance } from './body.js';
+import { POSES, partLocal, REACH, ARM, wrap, toLocal, joint, sideOf, shoulderWorld, gripPoint, gripAt, partsOf, setLevels, isStretched, bodyGap, clearance } from './body.js';
 
 const STEPS = 24, D = 2 * Math.PI / STEPS;
 export const FLOWS = {
@@ -42,16 +42,17 @@ export function symmetries(xy, bonds) {
 const spinHeading = (sym, h) => sym.type === 'rot' ? h + sym.t : 2 * sym.t - Math.PI - h; // heading is measured from +y
 
 /** Every way i or j could hold the other, with a comfort cost. */
-function candidates(i, j, fi, fj, legs = true) {
-  const out = [], open = f => partsOf(f.p).filter(p => p < 4 || legs || POSES[f.p].family === 'flat');
+/** legs: may vertical legs and feet be held? d: levels i is meant to be above j; then only a foot will do. */
+function candidates(i, j, fi, fj, legs = true, d = 0) {
+  const out = [], open = (f, up) => partsOf(f.p).filter(p => up ? p > 5 && Math.sign(partLocal(f.p, p)[2]) === up : p < 4 || legs || POSES[f.p].family === 'flat');
   const one = (a, fa, b, fb, parts) => {
     for (let hand = 0; hand < 2; hand++) for (const part of parts) {
       const g = gripPoint(fa, hand, fb, part), high = part > 3 && POSES[fb.p].family === 'vertical', c = handCost(fa, hand, g, high ? .3 : 0) + (part < 2 ? handCost(fb, part, g) : part < 4 ? .22 : POSES[fb.p].family === 'flat' ? .18 : .5);
       if (c < 3) out.push([c, a, hand, b, part]);
     }
   };
-  one(i, fi, j, fj, open(fj));
-  one(j, fj, i, fi, open(fi).filter(p => p > 1)); // hand to hand is already counted
+  one(i, fi, j, fj, open(fj, Math.sign(d)));
+  one(j, fj, i, fi, open(fi, -Math.sign(d)).filter(p => p > 1)); // hand to hand is already counted
   return out;
 }
 /** slack: how much closer these two will be pulled later. At different heights people can fly closer together. */
@@ -118,13 +119,14 @@ function assign(bonds, cands, sym, swap = false) {
 /**
  * @param shape {xy, bonds} with bond length 1
  * @param poses one pose key per atom
+ * @param tier optional level per atom; bonds between levels become foot grips
  * @returns {atoms:[{x,y,h,p}], grips, missing}
  */
-export function solve(shape, poses, { flow = 'auto', seed = 1 } = {}) {
+export function solve(shape, poses, { flow = 'auto', seed = 1, tier = null } = {}) {
   const n = shape.xy.length, R = rng(seed), bonds = shape.bonds;
   const scale = poses.reduce((s, p) => s + POSES[p].bond, 0) / n;
-  const atoms = shape.xy.map(([x, y], i) => ({ x: x * scale, y: y * scale, h: 0, p: poses[i] }));
-  const syms = symmetries(shape.xy, bonds).filter(s => s.perm.every((j, i) => poses[i] === poses[j]));
+  const atoms = shape.xy.map(([x, y], i) => ({ x: x * scale, y: y * scale, z: tier ? tier[i] * 1.1 : 0, h: 0, p: poses[i] }));
+  const syms = symmetries(shape.xy, bonds).filter(s => s.perm.every((j, i) => poses[i] === poses[j] && (!tier || tier[i] === tier[j])));
   const rot = syms.find(s => s.type === 'rot' && s.k > 2), mir = syms.filter(s => s.type === 'mir'), c2 = syms.find(s => s.type === 'rot' && s.k === 2);
   const options = flow === 'same' ? [null] : flow === 'spin' ? [rot || c2 || null]
     : [rot, mir[0], mir[1], c2].filter(Boolean).slice(0, n > 9 ? 1 : 2);
@@ -147,7 +149,7 @@ export function solve(shape, poses, { flow = 'auto', seed = 1 } = {}) {
   // hands and elbows run out quickly on vertical flyers, so crowded shapes need grips shuffled to fit
   const tight = poses.some(p => POSES[p].family === 'vertical');
   // a leg or foot grip changes someone's height, which only works where it does not have to add up around a ring
-  const free = bonds.map(b => isBridge(n, bonds, b));
+  const free = bonds.map(b => !tier && isBridge(n, bonds, b)), gap = tier ? (i, j) => tier[i] - tier[j] : () => 0;
   let best = null;
   for (let o = 0; o < options.length; o++) {
     const sym = options[o];
@@ -157,7 +159,7 @@ export function solve(shape, poses, { flow = 'auto', seed = 1 } = {}) {
       const f = atoms.map((a, i) => ({ ...a, h: H[i] })), q = H.map(h => Math.round(h * 100));
       const cands = bonds.map(([i, j], b) => {
         const k = q[i] + '_' + q[j];
-        let v = cache[b].get(k); if (!v) cache[b].set(k, v = candidates(i, j, f[i], f[j], free[b]));
+        let v = cache[b].get(k); if (!v) cache[b].set(k, v = candidates(i, j, f[i], f[j], free[b], gap(i, j)));
         return v;
       });
       const r = assign(bonds, cands, sym, tight);
@@ -209,7 +211,7 @@ export function solve(shape, poses, { flow = 'auto', seed = 1 } = {}) {
   for (const pass of [0, 1]) for (const [i, j, order] of bonds) {
     const have = linked(i, j);
     if (pass ? (order < 2 || have !== 1) : have) continue;
-    const free = candidates(i, j, atoms[i], atoms[j], !have && isBridge(n, bonds, bonds.find(b => b[0] === i && b[1] === j))).filter(c => c[0] < (pass ? .5 : 1.6) && !used.has(c[1] * 8 + c[2]) && !used.has(c[3] * 8 + c[4])).sort((a, b) => a[0] - b[0])[0];
+    const free = candidates(i, j, atoms[i], atoms[j], !have && !tier && isBridge(n, bonds, bonds.find(b => b[0] === i && b[1] === j)), gap(i, j)).filter(c => c[0] < (pass ? .5 : 1.6) && !used.has(c[1] * 8 + c[2]) && !used.has(c[3] * 8 + c[4])).sort((a, b) => a[0] - b[0])[0];
     if (free) { const [, a, h, b, p] = free; grips.push([a, h, b, p]); used.add(a * 8 + h); used.add(b * 8 + p); }
   }
   setLevels({ atoms, grips }); recentre(atoms);

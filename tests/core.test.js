@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MOLECULES, byId, SIZES, ORIENTATIONS, makePoint, makeJump, posesFor } from '../src/generate.js';
-import { isStretched, gripAt, armOf, partsOf, toWorld, POSES, bodyGap, clearance, partName } from '../src/body.js';
+import { MOLECULES, byId, SIZES, ORIENTATIONS, makePoint, makeJump, posesFor, canFly } from '../src/generate.js';
+import { isStretched, gripAt, armOf, partsOf, levelsOf, toWorld, POSES, bodyGap, clearance, partName } from '../src/body.js';
 import { symmetries, heal } from '../src/solver.js';
 import { hungarian, fitAfter, transition, tween, mirrorPoint, minBreakoff, freefall } from '../src/plan.js';
 import { encode, decode, clean } from '../src/store.js';
@@ -15,7 +15,7 @@ test('molecule data is sound', () => {
 });
 for (const o of Object.keys(ORIENTATIONS)) test(`every bond is held, one hand per grip: ${o}`, () => {
   let far = 0, close = 0, grips = 0;
-  for (const m of MOLECULES.filter((x, i) => (x.n < 13 || i % 5 === 0))) {
+  for (const m of MOLECULES.filter((x, i) => canFly(x, o) && (x.n < 13 || i % 5 === 0))) {
     const p = makePoint(m, o); assert.equal(p.missing, 0, `${m.id} ${o}`); assert.ok(!dup(p), `${m.id} ${o} reuses a hand`);
     grips += p.grips.length; far += p.grips.filter(g => isStretched(p, g)).length;
     p.atoms.forEach((a, i) => p.atoms.slice(0, i).forEach(b => { if (bodyGap(a, b) < clearance(a, b) * .5) close++; }));
@@ -71,4 +71,18 @@ test('grips someone cannot give are repaired', () => {
 });
 test('a leg grip on someone turned flat is moved to a part they offer', () => {
   const p = makePoint(byId.get('butane'), 'belly', 'in'); p.grips[0][3] = 7; heal(p); assert.ok(p.grips.every(g => partsOf(p.atoms[g[2]].p).includes(g[3]))); assert.equal(p.grips.length, 3);
+});
+const top = p => Math.max(...levelsOf(p));
+test('hard vertical jumps use more than one level, easy and flat ones do not', () => {
+  for (const n of [4, 7, 10, 12, 16, 20]) for (const o of ['down', 'up', 'mixvert']) {
+    const { points } = makeJump({ n, orientation: o, points: 3, effort: 'hard', seed: n * 7 });
+    assert.ok(points.some(top), `${n} ${o}`); for (const p of points) { assert.equal(p.missing, 0, p.mol); assert.ok(!dup(p)); }
+  }
+  for (const p of makeJump({ n: 12, orientation: 'belly', points: 3, effort: 'hard', seed: 5 }).points) { assert.equal(top(p), 0); assert.ok(!byId.get(p.mol).tier); }
+});
+test('stacked rings: the upper ring is closed and every link between levels is a foot', () => {
+  for (const id of ['prismane', 'cubane', 'pentaprismane', 'hexaprismane', 'octaprismane']) for (const o of ['down', 'up', 'mixvert']) {
+    const m = byId.get(id), p = makePoint(m, o), lev = levelsOf(p); assert.equal(p.missing, 0, `${id} ${o}`);
+    assert.deepEqual(lev, m.tier, `${id} ${o}`); for (const g of p.grips) assert.equal(g[3] > 5, lev[g[0]] !== lev[g[2]]);
+  }
 });

@@ -1,7 +1,7 @@
-import { POSES, POSE_KEYS, partName, partsOf, setLevels, gripAt, armOf, toWorld, isStretched, gripLength, REACH } from './body.js';
+import { POSES, POSE_KEYS, partName, partsOf, setLevels, levelsOf, gripAt, armOf, toWorld, isStretched, gripLength, REACH } from './body.js';
 import { FLOWS, solve, relax, recentre, dockOne, heal } from './solver.js';
 import { fitAfter, transition, tween, rotatePoint, mirrorPoint, freefall, minBreakoff, pointWarnings } from './plan.js';
-import { MOLECULES, byId, SIZES, KINDS, ORIENTATIONS, EFFORT, makePoint, makeJump, posesFor, jumpName } from './generate.js';
+import { MOLECULES, byId, SIZES, KINDS, ORIENTATIONS, EFFORT, LEVELS, tiersFor, vertical, canFly, makePoint, makeJump, posesFor, jumpName } from './generate.js';
 import { pointSVG, bounds, SUITS, ELEMENTS, esc } from './render2d.js';
 import { openStore, draft, encode, decode, clean } from './store.js';
 
@@ -48,16 +48,10 @@ async function generate({ n = S.jump?.n ?? 6, points = S.jump?.points.length ?? 
   $('busy').hidden = true;
   if (old) commit(next); else { next(); retitle(); render(); }
 }
-function resolvePoint(p, { flow = p.flow, poses = p.atoms.map(a => a.p), seed = p.seed } = {}) {
-  const mol = byId.get(p.mol);
-  const scale = p.atoms.reduce((s, a) => s + POSES[a.p].bond, 0) / p.atoms.length;
-  // a library molecule goes back to its true shape; an edited one is solved from where people are now
-  const shape = mol ? { xy: null, bonds: p.bonds } : { xy: p.atoms.map(a => [a.x / scale, a.y / scale]), bonds: p.bonds };
-  if (mol) { // recover slot -> atom by matching the bond graph through a fresh solve
-    const q = makePoint(mol, S.jump.orientation, flow, seed), want = poses.join() === posesFor(mol, S.jump.orientation).join() ? q : { ...q, ...solve(mol, mol.el.map((_, i) => poses[i]), { flow, seed: seed + 7 }) };
-    want.atoms.forEach((a, i) => a.el = mol.el[i]);
-    return { ...want, keep: p.keep };
-  }
+function resolvePoint(p, { flow = p.flow, poses = p.atoms.map(a => a.p), seed = p.seed, levels = p.levels } = {}) {
+  const mol = byId.get(p.mol); // a library molecule goes back to its true shape; an edited one is solved from where people are now
+  if (mol) return { ...makePoint(mol, S.jump.orientation, flow, seed, levels, poses), keep: p.keep };
+  const scale = p.atoms.reduce((s, a) => s + POSES[a.p].bond, 0) / p.atoms.length, shape = { xy: p.atoms.map(a => [a.x / scale, a.y / scale]), bonds: p.bonds };
   const r = solve(shape, poses, { flow, seed });
   return { ...p, flow, seed, grips: r.grips, missing: r.missing, atoms: r.atoms.map((a, i) => ({ ...a, el: p.atoms[i].el })) };
 }
@@ -72,7 +66,7 @@ const linked = (p, i, j) => p.grips.some(g => (g[0] === i && g[2] === j) || (g[0
 function addPoint() {
   const P = S.jump.points; if (P.length >= MAXP) return;
   commit(() => {
-    const pool = MOLECULES.filter(m => m.n === S.jump.n), used = new Set(P.map(p => p.mol)), at = S.jump.points.length;
+    const pool = MOLECULES.filter(m => m.n === S.jump.n && canFly(m, S.jump.orientation)), used = new Set(P.map(p => p.mol)), at = S.jump.points.length;
     const g = makeJump({ n: S.jump.n, orientation: S.jump.orientation, points: at + 1, effort: S.effort, kinds: S.kinds.length ? S.kinds : null, keep: P });
     if (pool.length) P.push(g.points[at]); else P.push(structuredClone(P[at - 1]));
     S.cur = at; S.T = at; S.sel = -1;
@@ -156,7 +150,7 @@ function drawStrip() {
 }
 function drawTitle() {
   const p = S.jump.points[Math.round(S.T) % S.jump.points.length], full = byId.get(p.mol)?.full;
-  $('mol-name').textContent = p.name; $('mol-sub').textContent = `Point ${S.jump.points.indexOf(p) + 1} of ${S.jump.points.length}` + (p.formula ? `, ${sub(p.formula)}${full ? ' with hydrogens' : ''}` : '');
+  $('mol-name').textContent = p.name; $('mol-sub').textContent = `Point ${S.jump.points.indexOf(p) + 1} of ${S.jump.points.length}` + (p.formula ? `, ${sub(p.formula)}${full ? ' with hydrogens' : ''}` : '') + (Math.max(...levelsOf(p)) ? `. Dark numbers fly ${Math.max(...levelsOf(p)) > 1 ? 'on higher levels' : 'a level higher'}` : '');
   $('hint').textContent = S.dim === 3 ? 'Drag to look around' : S.playing ? '' : S.sel >= 0 ? 'Drag a yellow or green hand onto someone to take a grip' : 'Drag a flyer to move them, tap to edit';
   $('scrub').value = S.T;
 }
@@ -181,6 +175,7 @@ function drawPanel() {
   } else {
     h += `<h2>${esc(p.name)}</h2><div class="two"><button data-act="pick">Pick molecule</button><button data-act="shuffle">Try another</button></div>
       <h3>Facing</h3><div class="chips">${Object.entries(FLOWS).map(([f, l]) => `<button data-flow="${f}" aria-pressed="${p.flow === f}">${l}</button>`).join('')}</div>
+      ${lib && vertical(S.jump.orientation) && p.atoms.every(a => POSES[a.p].family === 'vertical') && !lib.tier ? `<h3>Levels</h3><div class="chips">${Object.entries(LEVELS).filter(([l]) => l === 'auto' || tiersFor(lib, l)).map(([l, t]) => `<button data-levels="${l}" aria-pressed="${(p.levels || 'auto') === l}">${t}</button>`).join('')}</div>` : ''}
       <div class="two"><button data-act="rot-l">Rotate left</button><button data-act="rot-r">Rotate right</button><button data-act="mirror">Mirror</button><button data-act="solve">Redo grips</button><button data-act="add-fly">Add flyer</button><button data-act="keep" aria-pressed="${!!p.keep}">${p.keep ? 'Kept' : 'Keep point'}</button></div>`;
     if (loose) h += `<p class="warn">${loose} ${loose > 1 ? 'bonds have' : 'bond has'} no grip. Try another facing.</p>`;
     if (far) h += `<p class="warn">${far} ${far > 1 ? 'grips are' : 'grip is'} out of reach, shown in red.</p>`;
@@ -298,17 +293,17 @@ const ACT = {
   del: () => commit(() => { S.jump.points.splice(S.cur, 1); S.cur = Math.max(0, S.cur - 1); S.T = S.cur; refit(S.cur + 1); }),
   pick: gallery,
   shuffle() {
-    const used = new Set(S.jump.points.map(p => p.mol)), all = MOLECULES.filter(m => m.n === S.jump.n), pool = all.filter(m => !S.kinds.length || S.kinds.includes(m.kind)), fresh = pool.filter(m => !used.has(m.id)), list = fresh.length ? fresh : pool.length ? pool : all;
+    const used = new Set(S.jump.points.map(p => p.mol)), all = MOLECULES.filter(m => m.n === S.jump.n && canFly(m, S.jump.orientation)), pool = all.filter(m => !S.kinds.length || S.kinds.includes(m.kind)), fresh = pool.filter(m => !used.has(m.id)), list = fresh.length ? fresh : pool.length ? pool : all;
     if (!list.length) return toast('No library molecules have this many atoms.');
     useMolecule(list[Math.random() * list.length | 0]);
   },
 };
 const turn = s => commit(() => { const p = pt(); p.atoms[S.sel].h += s * Math.PI / 12; edited(p); });
-function useMolecule(m) { commit(() => { const p = makePoint(m, S.jump.orientation), k = S.cur; setPoint(k, k ? fitAfter(S.jump.points[k - 1], p) : p); }); }
+function useMolecule(m) { if (!canFly(m, S.jump.orientation)) return toast(`${m.name} flies on two levels. Switch to head-up or head-down first.`); commit(() => { const p = makePoint(m, S.jump.orientation), k = S.cur; setPoint(k, k ? fitAfter(S.jump.points[k - 1], p) : p); }); }
 
 $('panel').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; if (steady()) settle();
-  if (b.dataset.act) ACT[b.dataset.act](); else if (b.dataset.flow) commit(() => resolveAt(S.cur, { flow: b.dataset.flow })); else if (b.dataset.release) release(+b.dataset.release);
+  if (b.dataset.act) ACT[b.dataset.act](); else if (b.dataset.levels) commit(() => resolveAt(S.cur, { levels: b.dataset.levels, poses: posesFor(byId.get(pt().mol), S.jump.orientation, b.dataset.levels) })); else if (b.dataset.flow) commit(() => resolveAt(S.cur, { flow: b.dataset.flow })); else if (b.dataset.release) release(+b.dataset.release);
 });
 $('panel').addEventListener('change', e => {
   if (e.target.id === 'f-pose') commit(() => { const p = pt(); p.atoms[S.sel].p = e.target.value; edited(p); heal(p); relax(p.atoms, p.grips, 40); });
@@ -330,7 +325,9 @@ $('setup').addEventListener('click', e => {
   if (b.dataset.step === 'points') { stop(); if (+b.dataset.d > 0) addPoint(); else if (S.jump.points.length > 1) commit(() => { S.jump.points.pop(); S.cur = Math.min(S.cur, S.jump.points.length - 1); S.T = S.cur; }); }
 });
 $('orient').onclick = e => { const v = e.target.dataset.v; if (!v || v === S.jump.orientation) return; stop();
-  commit(() => { S.jump.orientation = v; S.jump.points.forEach((p, k) => { const m = byId.get(p.mol); resolveAt(k, { poses: posesFor(m || { n: S.jump.n, el: p.atoms.map(a => a.el), bonds: p.bonds }, v) }); }); S.T = S.cur; }); };
+  commit(() => { S.jump.orientation = v; S.jump.points.forEach((p, k) => { let m = byId.get(p.mol);
+    if (m && !canFly(m, v)) { const L = MOLECULES.filter(x => x.n === m.n && canFly(x, v)); m = L[Math.random() * L.length | 0]; S.jump.points[k] = { ...makePoint(m, v), keep: p.keep }; return void refit(k); } // stacked rings cannot fly flat
+    resolveAt(k, { poses: posesFor(m || { n: S.jump.n, el: p.atoms.map(a => a.el), bonds: p.bonds }, v, p.levels) }); }); S.T = S.cur; }); };
 $('effort').onclick = e => { if (e.target.dataset.v) { S.effort = e.target.dataset.v; generate(); } };
 $('kinds').onclick = e => { const v = e.target.dataset.v; if (!v) return; S.kinds = S.kinds.includes(v) ? S.kinds.filter(x => x !== v) : [...S.kinds, v]; render();
   if (S.kinds.length && !MOLECULES.some(m => m.n === S.jump.n && S.kinds.includes(m.kind))) toast(`Nothing in that set has ${S.jump.n} atoms, so all molecules will be used.`); };
@@ -379,7 +376,7 @@ function gallery() {
   const list = () => {
     const q = $('g-q').value.trim().toLowerCase(), size = +$('g-n').value, hits = MOLECULES.filter(m => !q || [m.name, m.formula, m.aka || ''].some(t => t.toLowerCase().includes(q)));
     const here = hits.filter(m => !size || m.n === size), wide = q && !here.length && hits.length > 0, L = wide ? hits : here, n = wide ? 0 : size;
-    $('g-list').innerHTML = L.map(m => `<button data-m="${m.id}">${molThumb(m)}${esc(m.name)}${m.aka ? ` (${esc(m.aka)})` : ''}<small>${m.n}-way, ${m.full ? 'with hydrogens' : 'skeleton'}</small></button>`).join('');
+    $('g-list').innerHTML = L.map(m => `<button data-m="${m.id}">${molThumb(m)}${esc(m.name)}${m.aka ? ` (${esc(m.aka)})` : ''}<small>${m.n}-way, ${m.tier ? 'two levels, vertical only' : m.full ? 'with hydrogens' : 'skeleton'}</small></button>`).join('');
     $('g-note').textContent = L.length ? `${wide ? `None in ${size}-way, so here is every size. ` : ''}${L.length} ${L.length > 1 ? 'shapes' : 'shape'}. ${n === S.jump.n ? 'Picking one replaces this point.' : `Picking one that is not ${S.jump.n}-way starts a new jump.`}` : 'Nothing matches. Try another size or name.';
   };
   list(); $('dlg-body').oninput = list;
@@ -391,7 +388,7 @@ function gallery() {
   };
 }
 async function startWith(m) {
-  const points = S.jump.points.length; await generate({ n: m.n, points });
+  const points = S.jump.points.length, orientation = canFly(m, S.jump.orientation) ? S.jump.orientation : 'down'; await generate({ n: m.n, points, orientation });
   const before = S.undo.pop(); commit(() => { setPoint(0, makePoint(m, S.jump.orientation)); refit(1); }); S.undo.pop(); S.undo.push(before); S.jump.name = ''; retitle(); render();
 }
 
@@ -423,7 +420,7 @@ function sheetSVG() {
   const top = 130 + lines.length * 34, H = top + rows * (ch + 84) + 50;
   const T = (x, y, s, t, w = 600, a = 'start') => `<text x="${x}" y="${y}" font-size="${s}" font-weight="${w}" text-anchor="${a}" fill="#111">${esc(t)}</text>`;
   return [W, H, `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="Barlow, 'Helvetica Neue', Arial, sans-serif"><rect width="${W}" height="${H}" fill="#fff"/>${T(40, 72, 48, J.name, 700)}${T(40, 110, 26, `${J.n}-way, ${ORIENTATIONS[J.orientation]?.label ?? 'mixed'}. Exit ${J.exit.toLocaleString('en-US')} ft, break off ${J.breakoff.toLocaleString('en-US')} ft.`, 500)}${lines.map((l, i) => T(40, 148 + i * 34, 24, l)).join('')}`
-    + P.map((p, i) => { const x = 40 + (i % cols) * (cw + 24), y = top + Math.floor(i / cols) * (ch + 84) + 20; return `<rect x="${x}" y="${y}" width="${cw}" height="${ch}" fill="none" stroke="#111" stroke-width="2.5"/>${pointSVG(p, { look: 'card', view: bounds([p], .15), at: [x + 12, y + 12], size: [cw - 24, ch - 24] })}${T(x, y + ch + 36, 28, `${i + 1}. ${p.name}`, 700)}`; }).join('') + '</svg>'];
+    + P.map((p, i) => { const x = 40 + (i % cols) * (cw + 24), y = top + Math.floor(i / cols) * (ch + 84) + 20; return `<rect x="${x}" y="${y}" width="${cw}" height="${ch}" fill="none" stroke="#111" stroke-width="2.5"/>${pointSVG(p, { look: 'card', view: bounds([p], .15), at: [x + 12, y + 12], size: [cw - 24, ch - 24] })}${T(x, y + ch + 36, 28, `${i + 1}. ${p.name}${Math.max(...levelsOf(p)) ? ' (dark numbers higher)' : ''}`, 700)}`; }).join('') + '</svg>'];
 }
 $('open-sheet').onclick = async () => {
   if (steady()) settle();
