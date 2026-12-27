@@ -1,0 +1,11 @@
+{
+  "name": "molecule-skydives",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Design skydiving formations from molecule shapes",
+  "type": "module",
+  "scripts": {
+    "start": "python3 -m http.server 5173",
+    "test": "node --test tests/*.test.js"
+  }
+}
