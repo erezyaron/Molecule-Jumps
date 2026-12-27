@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en" data-look="sky">
+<head>
+<meta charset="utf-8">
+<title>Molecule skydives</title>
+<meta name="claude:search" content="A skydiving formation designer where every formation is a molecule: atoms are flyers and bonds are grips. Pick a group size, an orientation and a number of points, get jump ideas, edit flyers and grips by dragging, play the transitions in 2D or 3D, and save dive sheets. Also called a dive planner, relative work or freefly jump generator, dirt dive tool.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@600;700&display=swap">
+<link rel="stylesheet" href="css/app.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
+</head>
+<body>
+<header>
+  <h1>Molecule skydives</h1>
+  <input id="name" aria-label="Jump name" maxlength="80" autocomplete="off">
+  <nav>
+    <button id="undo" aria-label="Undo" title="Undo"><svg viewBox="0 0 24 24"><path d="M9 5L4 10l5 5M4 10h10a6 6 0 0 1 0 12h-3"/></svg></button>
+    <button id="redo" aria-label="Redo" title="Redo"><svg viewBox="0 0 24 24"><path d="M15 5l5 5-5 5M20 10H10a6 6 0 0 0 0 12h3"/></svg></button>
+    <button id="open-saved">Saved jumps</button>
+    <button id="open-sheet">Dive sheet</button>
+    <button id="save" class="solid">Save</button>
+  </nav>
+</header>
+<main>
+  <section id="stage" aria-label="Formation">
+    <div id="ground" aria-hidden="true"></div>
+    <div id="top"></div>
+    <div id="three" hidden></div>
+    <div id="title"><h2 id="mol-name"></h2><p id="mol-sub"></p></div>
+    <div id="views">
+      <div class="seg" id="looks" role="group" aria-label="Look"></div>
+      <div class="seg" id="dims" role="group" aria-label="View"><button data-dim="2" aria-pressed="true">Top</button><button data-dim="3" aria-pressed="false">3D</button></div>
+    </div>
+    <div class="seg" id="cams" role="group" aria-label="Camera" hidden><button data-cam="angle">Angle</button><button data-cam="top">Above</button><button data-cam="side">Level</button><button data-cam="below">Below</button></div>
+    <p id="hint"></p>
+    <p id="busy" role="status" hidden>Building formations</p>
+  </section>
+  <section id="timeline" aria-label="Points">
+    <div id="play-row">
+      <button id="play" class="solid" aria-label="Play"></button>
+      <input id="scrub" type="range" min="0" step="0.01" value="0" aria-label="Position in the jump">
+      <label class="check"><input type="checkbox" id="loop"> Loop to point 1</label>
+      <select id="speed" aria-label="Speed"><option value="0.5">Half speed</option><option value="1" selected>Normal</option><option value="2">Double</option></select>
+    </div>
+    <div id="strip"></div>
+  </section>
+  <aside id="setup">
+    <button id="idea" class="solid big">New jump idea</button>
+    <div class="row"><span>Group size</span><div class="step"><button data-step="n" data-d="-1" aria-label="Smaller group">−</button><output id="n-out"></output><button data-step="n" data-d="1" aria-label="Bigger group">+</button></div></div>
+    <div class="row"><span>Points</span><div class="step"><button data-step="points" data-d="-1" aria-label="Fewer points">−</button><output id="p-out"></output><button data-step="points" data-d="1" aria-label="More points">+</button></div></div>
+    <h3>Orientation</h3><div class="chips two" id="orient"></div>
+    <h3>Transitions</h3><div class="chips two" id="effort"></div>
+    <h3>Molecules to draw from</h3><div class="chips" id="kinds"></div>
+    <details id="time"><summary><span id="time-sum"></span></summary>
+      <label class="row"><span>Exit, ft</span><input id="exit" type="number" inputmode="numeric" min="3000" max="30000" step="500"></label>
+      <label class="row"><span>Deploy, ft</span><input id="deploy" type="number" inputmode="numeric" min="2000" max="15000" step="500"></label>
+      <label class="row"><span>Break off, ft</span><input id="breakoff" type="number" inputmode="numeric" min="0" max="20000" step="500"></label>
+      <p id="time-note" class="small"></p>
+    </details>
+    <details id="people"><summary>Names</summary><div id="roster"></div></details>
+    <details><summary>Notes</summary><textarea id="notes" rows="4" maxlength="2000" aria-label="Notes"></textarea></details>
+  </aside>
+  <aside id="panel"></aside>
+</main>
+<dialog id="dlg" aria-labelledby="dlg-title"><div id="dlg-head"><h2 id="dlg-title"></h2><button id="dlg-x" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></svg></button></div><div id="dlg-body"></div></dialog>
+<p id="toast" role="status" hidden></p>
+<script type="module" src="src/app.js"></script>
+</body>
+</html>
