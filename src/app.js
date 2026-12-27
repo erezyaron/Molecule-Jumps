@@ -8,7 +8,7 @@ import { openStore, draft, encode, decode, clean } from './store.js';
 const $ = id => document.getElementById(id), LOOKS = { sky: 'Sky', card: 'Dive card', model: 'Model kit' }, MAXP = 12;
 const newId = () => 'j' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const S = { jump: null, cur: 0, sel: -1, look: 'sky', dim: 2, T: 0, playing: false, loop: false, effort: 'any', kinds: [], undo: [], redo: [], drag: null, saved: [], synced: false };
-let three = null, store, autoName = '';
+let three = null, framed = '', store, autoName = '';
 
 // ---------- jump edits ----------
 const pt = () => S.jump.points[S.cur];
@@ -119,7 +119,11 @@ function frame() {
 }
 function drawStage() {
   const { p, view } = frame(), moving = steady();
-  if (S.dim === 3) return three?.update(p);
+  if (S.dim === 3) {
+    three?.update(p); const all = S.jump.points, key = S.jump.orientation + all.map(q => q.mol + q.atoms.length + q.levels).join();
+    if (three && key !== framed) { framed = key; three.frame(all); } // a different jump may need more room
+    return;
+  }
   const D = S.drag;
   $('top').innerHTML = pointSVG(p, { look: S.look, view: D ? D.view : view, roster: S.jump.roster, names: true, sel: moving ? -1 : S.sel, edit: !moving, targets: D?.targets, rubber: D?.rubber });
 }
@@ -346,14 +350,14 @@ $('looks').onclick = e => { if (e.target.dataset.v) { S.look = e.target.dataset.
 async function setDim(d) {
   if (d === 3 && !three) {
     $('busy').textContent = 'Loading 3D'; $('busy').hidden = false;
-    try { const { create3D } = await import('./render3d.js'); $('three').hidden = false; three = create3D($('three')); three.update(frame().p); three.frame(pt()); }
+    try { const { create3D } = await import('./render3d.js'); $('three').hidden = false; three = create3D($('three')); three.update(frame().p); }
     catch (err) { console.error(err); $('three').hidden = true; $('busy').hidden = true; return toast('3D could not start in this browser.'); }
     finally { $('busy').hidden = true; $('busy').textContent = 'Building formations'; }
   }
-  const was = S.dim; S.dim = d; $('three').hidden = d !== 3; $('top').hidden = d === 3; $('cams').hidden = d !== 3; three?.show(d === 3); render(); if (d === 3 && was !== 3) three.frame(pt());
+  const was = S.dim; S.dim = d; $('three').hidden = d !== 3; $('top').hidden = d === 3; $('cams').hidden = d !== 3; three?.show(d === 3); render(); if (d === 3 && was !== 3) three.frame(S.jump.points);
 }
 $('dims').onclick = e => { if (e.target.dataset.dim) setDim(+e.target.dataset.dim); };
-$('cams').onclick = e => { if (e.target.dataset.cam) three.view(e.target.dataset.cam, frame().p); };
+$('cams').onclick = e => { if (e.target.dataset.cam) three.view(e.target.dataset.cam, S.jump.points); };
 $('undo').onclick = () => { stop(); travel(S.undo, S.redo); }; $('redo').onclick = () => { stop(); travel(S.redo, S.undo); };
 addEventListener('keydown', e => {
   if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || $('dlg').open) return;
@@ -420,7 +424,7 @@ function sheetSVG() {
   const top = 130 + lines.length * 34, H = top + rows * (ch + 84) + 50;
   const T = (x, y, s, t, w = 600, a = 'start') => `<text x="${x}" y="${y}" font-size="${s}" font-weight="${w}" text-anchor="${a}" fill="#111">${esc(t)}</text>`;
   return [W, H, `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="Barlow, 'Helvetica Neue', Arial, sans-serif"><rect width="${W}" height="${H}" fill="#fff"/>${T(40, 72, 48, J.name, 700)}${T(40, 110, 26, `${J.n}-way, ${ORIENTATIONS[J.orientation]?.label ?? 'mixed'}. Exit ${J.exit.toLocaleString('en-US')} ft, break off ${J.breakoff.toLocaleString('en-US')} ft.`, 500)}${lines.map((l, i) => T(40, 148 + i * 34, 24, l)).join('')}`
-    + P.map((p, i) => { const x = 40 + (i % cols) * (cw + 24), y = top + Math.floor(i / cols) * (ch + 84) + 20; return `<rect x="${x}" y="${y}" width="${cw}" height="${ch}" fill="none" stroke="#111" stroke-width="2.5"/>${pointSVG(p, { look: 'card', view: bounds([p], .15), at: [x + 12, y + 12], size: [cw - 24, ch - 24] })}${T(x, y + ch + 36, 28, `${i + 1}. ${p.name}${Math.max(...levelsOf(p)) ? ' (dark numbers higher)' : ''}`, 700)}`; }).join('') + '</svg>'];
+    + P.map((p, i) => { const x = 40 + (i % cols) * (cw + 24), y = top + Math.floor(i / cols) * (ch + 84) + 20; return `<rect x="${x}" y="${y}" width="${cw}" height="${ch}" fill="none" stroke="#111" stroke-width="2.5"/>${pointSVG(p, { look: 'card', view: bounds([p], .15), at: [x + 12, y + 12], size: [cw - 24, ch - 24] })}${T(x, y + ch + 36, 28, `${i + 1}. ${p.name}${Math.max(...levelsOf(p)) ? ' (dark = higher)' : ''}`, 700)}`; }).join('') + '</svg>'];
 }
 $('open-sheet').onclick = async () => {
   if (steady()) settle();

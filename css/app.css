@@ -35,7 +35,7 @@ main{flex:1;display:grid;grid-template:minmax(0,1fr) auto/280px minmax(0,1fr) 30
 #views{position:absolute;right:12px;top:12px;display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 #cams{position:absolute;right:12px;bottom:12px}
 .seg{display:flex;background:var(--bg);color:var(--ink);border-radius:10px;padding:3px;box-shadow:0 0 0 1.5px var(--line)}
-.seg button{background:none;min-height:38px;padding:4px 12px;border-radius:7px;white-space:nowrap}
+.seg button{background:none;min-width:42px;min-height:38px;padding:4px 12px;border-radius:7px;white-space:nowrap}
 [aria-pressed=true]{background:var(--pick)!important;color:var(--pick-ink)}
 #hint{position:absolute;left:20px;bottom:12px;font-size:14px;font-weight:600;pointer-events:none;max-width:60%}
 #busy{position:absolute;left:50%;top:50%;translate:-50% -50%;background:var(--bg);color:var(--ink);padding:12px 20px;border-radius:10px;font-weight:600}
@@ -79,11 +79,22 @@ dialog[open]{display:flex;flex-direction:column}dialog::backdrop{background:rgb(
  main{display:grid;grid-template:auto auto auto/1fr 1fr;grid-template-areas:"stage stage" "time time" "setup panel"}
  #stage{height:min(62vh,640px)}aside{overflow:visible;padding-top:12px}
 }
+@media(max-width:1040px) and (min-width:621px) and (max-height:540px){
+ /* a phone on its side: the formation stays put on the left, everything else scrolls on the right */
+ header{padding:4px 12px;flex-wrap:nowrap}header input{flex-basis:60px}h1{font-size:18px;white-space:nowrap}nav{flex-wrap:nowrap;gap:6px}nav button{padding:6px 9px;font-size:15px;white-space:nowrap}
+ main{grid-template:auto auto auto/minmax(0,1.35fr) minmax(0,1fr);grid-template-areas:"stage time" "stage setup" "stage panel"}
+ main.picked{grid-template-areas:"stage time" "stage panel" "stage setup"}
+ #stage{position:sticky;top:0;align-self:start;height:calc(100vh - 52px);height:calc(100dvh - 52px);min-height:0}
+ #title{top:58px;max-width:60%}#title h2{font-size:22px}#title p,#hint{display:none}#top{inset:86px 8px 8px}#views{left:12px;justify-content:space-between;flex-wrap:nowrap}.seg button{padding:4px 9px}
+ #play-row{flex-wrap:wrap;gap:4px 12px}#scrub{flex:1 1 55%}
+}
+@media(max-width:1040px){#stage:has(#cams:not([hidden])) #hint{display:none}}
+@media(max-width:380px){header input{flex-basis:110px}nav button{padding:6px}#hint{font-size:13px;max-width:80%}}
 @media(max-width:620px){
  main{grid-template-columns:minmax(0,1fr);grid-template-areas:"stage" "time" "setup" "panel"}
  main.picked{grid-template-areas:"stage" "time" "panel" "setup"}
  header{padding:8px 12px}nav{margin:0;width:100%}nav{gap:6px;flex-wrap:nowrap}nav button{padding:6px 8px;flex:1 1 auto;font-size:15px;white-space:nowrap}h1{font-size:20px}
- #title{left:14px;top:62px;max-width:80%}#title h2{font-size:26px}#views{left:12px;justify-content:space-between}#top{top:116px;bottom:36px}
+ #title{left:14px;top:62px;max-width:80%}#title h2{font-size:26px}#views{left:12px;justify-content:space-between}#top{top:132px;bottom:36px}
  .seg button{padding:4px 9px}#stage{height:min(70vh,520px)}#play-row{flex-wrap:wrap;gap:4px 12px}#scrub{flex:1 1 60%}
  .saved>div{grid-template-columns:80px 1fr}.saved svg{width:80px}.saved span{grid-column:1/-1}
 }

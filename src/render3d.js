@@ -33,7 +33,7 @@ export function create3D(host) {
   renderer.setPixelRatio(Math.min(2, devicePixelRatio)); host.append(renderer.domElement);
   const scene = new THREE.Scene(); scene.background = new THREE.Color('#a8cbe0'); scene.fog = new THREE.Fog('#a8cbe0', 40, 135);
   const cam = new THREE.PerspectiveCamera(42, 1, .1, 400), ctl = new OrbitControls(cam, renderer.domElement);
-  ctl.enableDamping = false; ctl.minDistance = 2; ctl.maxDistance = 45; ctl.addEventListener('change', draw);
+  ctl.enableDamping = false; ctl.minDistance = 2; ctl.maxDistance = 90; ctl.addEventListener('change', draw);
   scene.add(new THREE.HemisphereLight('#ffffff', '#93a58a', 2.1)); const sun = new THREE.DirectionalLight('#fff4dc', 2.4); sun.position.set(6, 14, 5); scene.add(sun, ground());
   const sphere = new THREE.SphereGeometry(1, 20, 14), dark = new THREE.MeshLambertMaterial({ color: '#262b35' }), skin = new THREE.MeshLambertMaterial({ color: '#f0d9c2' }), visor = new THREE.MeshLambertMaterial({ color: '#17324d' });
   const cyl = new THREE.CylinderGeometry(1, 1, 1, 12), box = new THREE.BoxGeometry(1, 1, 1);
@@ -76,21 +76,24 @@ export function create3D(host) {
     });
     draw();
   }
-  // how much there is to show: heights differ when someone holds a leg or foot
-  function extent(pt) {
-    const lo = a => ({ up: 1, down: .4 }[a.p] ?? .3), hi = a => ({ up: .75, down: 1.6 }[a.p] ?? .5), Z = pt.atoms.map(a => a.z || 0);
-    const bottom = Math.min(...pt.atoms.map((a, i) => Z[i] - lo(a))), top = Math.max(...pt.atoms.map((a, i) => Z[i] + hi(a)));
-    const wide = Math.max(1.6, ...pt.atoms.map(a => Math.hypot(a.x, a.y) + .8)), tall = (top - bottom) / 2, t = Math.tan(cam.fov * Math.PI / 360);
-    return { mid: (top + bottom) / 2, dist: Math.max(wide / Math.min(1, cam.aspect), tall * 1.25, wide * .62 + tall * .8) / t * .98 + (tall > 1.2 ? tall : 0), side: Math.max(wide / cam.aspect, tall * 1.3) / t + wide };
+  // Back the camera off until everyone in these points fits between the buttons, whatever the screen shape.
+  const DIRS = { angle: [.28, .62, .74], top: [0, 1, .001], side: [0, .06, 1], below: [.001, -1, .25] };
+  let last = null, turned = false;
+  ctl.addEventListener('start', () => { turned = true; });
+  function view(kind, pts) {
+    const lo = a => ({ up: 1, down: .4 }[a.p] ?? .3), hi = a => ({ up: .95, down: 1.75 }[a.p] ?? .7), dots = [];
+    for (const pt of pts) for (const a of pt.atoms) for (let k = 0; k < 8; k++) for (const y of [-lo(a), hi(a)]) dots.push(new THREE.Vector3(a.x + .85 * Math.cos(k * Math.PI / 4), (a.z || 0) + y, -a.y + .85 * Math.sin(k * Math.PI / 4)));
+    const ys = dots.map(d => d.y), mid = (Math.min(...ys) + Math.max(...ys)) / 2, dir = new THREE.Vector3(...DIRS[kind]).normalize(), H = host.clientHeight || 1, W = host.clientWidth || 1, q = new THREE.Vector3();
+    const head = W >= 620 ? 64 : H < 400 ? 84 : 128, foot = Math.min(60, H * .2); // title and buttons
+    cam.setViewOffset(W, H, 0, (foot - head) / 2, W, H); ctl.target.set(0, mid, 0);
+    const fits = d => { cam.position.copy(dir).multiplyScalar(d); cam.position.y += mid; cam.lookAt(ctl.target); cam.updateMatrixWorld();
+      return dots.every(p => { q.copy(p).project(cam); return q.z < 1 && Math.abs(q.x) < .97 && q.y < 1 - 2 * head / H && q.y > -1 + 2 * foot / H; }); };
+    let near = 2.5, far = 88; for (let i = 0; i < 18; i++) { const m = (near + far) / 2; if (fits(m)) far = m; else near = m; }
+    fits(far); ctl.update(); last = [kind, pts]; turned = false; draw();
   }
-  function aim(e, x, y, z) { cam.position.set(x, y + e.mid, z); ctl.target.set(0, e.mid, 0); ctl.update(); draw(); }
-  function frame(pt) { const e = extent(pt), d = e.dist; aim(e, d * .28, d * .62, d * .74); }
-  function view(kind, pt) {
-    const e = extent(pt), d = e.dist;
-    if (kind === 'top') aim(e, 0, d, .01); else if (kind === 'side') aim(e, 0, e.side * .06, e.side); else if (kind === 'below') aim(e, .01, -Math.min(d, 28), d * .25); else frame(pt);
-  }
+  const frame = pts => view('angle', pts);
   function draw() { if (shown) renderer.render(scene, cam); }
-  const ro = new ResizeObserver(() => { const w = host.clientWidth, h = host.clientHeight; if (!w || !h) return; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); draw(); });
+  const ro = new ResizeObserver(() => { const w = host.clientWidth, h = host.clientHeight; if (!w || !h) return; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); if (last && !turned) view(...last); else { cam.clearViewOffset(); draw(); } });
   ro.observe(host);
   return { update, frame, view, show: v => { shown = v; if (v) draw(); } };
 }
