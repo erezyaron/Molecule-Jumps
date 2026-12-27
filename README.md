@@ -7,7 +7,7 @@ Benzene is a 6-way star. Cyclobutane with everyone in a pinwheel is a donut. Caf
 ## What it does
 
 - **Jump ideas** for 2 to 24 people, 1 to 12 points, in six orientations: belly, back, head-up, head-down, belly + back, up + down. Choose how hard the transitions should be and which kinds of molecule to use.
-- **227 shapes** from 155 real molecules, with geometry computed by RDKit. Many come as a skeleton and with hydrogens.
+- **228 shapes** from 156 real molecules, with geometry computed by RDKit. Many come as a skeleton and with hydrogens.
 - **Editing**: drag flyers, turn them, drag a hand onto someone to take a grip, add or remove people, change facing, undo and redo.
 - **Playback** in 2D or 3D. Between points everyone gets the slot that keeps total movement lowest.
 - **Three looks**: Sky, Dive card (black and white, for printing) and Model kit (ball and stick).
@@ -29,7 +29,7 @@ npm test
 
 ## How a molecule becomes a formation
 
-1. `tools/build_molecules.py` writes `data/molecules.js`. To add a molecule, add a `Name|SMILES|kind` line and rerun it.
+1. `tools/build_molecules.py` writes `data/molecules.js`. To add a molecule, add a `Name|SMILES|kind` line (plus `|other names` if useful) and rerun it.
 2. `src/solver.js` finds the shape's symmetry, searches everyone's heading while keeping that symmetry, then gives out grips. Each hand, arm and leg is used once. Finally it nudges bodies until grips are in reach and nobody overlaps.
 3. `src/plan.js` rotates, mirrors and re-slots each point to suit the one before it, and rates the transition.
 4. `src/render2d.js` and `src/render3d.js` draw the result. Body sizes and joints are in `src/body.js`.

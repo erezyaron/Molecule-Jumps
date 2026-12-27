@@ -377,9 +377,10 @@ const thumbView = m => { const X = m.xy.map(p => p[0] * 1.3), Y = m.xy.map(p => 
 function gallery() {
   dialog('Choose a molecule', `<div class="line"><input id="g-q" type="search" placeholder="Search by name or formula" aria-label="Search" autocomplete="off"><select id="g-n" aria-label="Group size" style="width:auto"><option value="">Every size</option>${Array.from({ length: 23 }, (_, i) => `<option${i + 2 === S.jump.n ? ' selected' : ''} value="${i + 2}">${i + 2}-way</option>`).join('')}</select><button id="g-loose">Loose flyers</button></div><p class="small" id="g-note"></p><div class="gal" id="g-list"></div>`);
   const list = () => {
-    const q = $('g-q').value.trim().toLowerCase(), n = +$('g-n').value, L = MOLECULES.filter(m => (!n || m.n === n) && (!q || m.name.toLowerCase().includes(q) || m.formula.toLowerCase().includes(q)));
-    $('g-list').innerHTML = L.map(m => `<button data-m="${m.id}">${molThumb(m)}${esc(m.name)}<small>${m.n}-way, ${m.full ? 'with hydrogens' : 'skeleton'}</small></button>`).join('');
-    $('g-note').textContent = L.length ? `${L.length} shapes. ${n === S.jump.n ? 'Picking one replaces this point.' : `Picking one that is not ${S.jump.n}-way starts a new jump.`}` : 'Nothing matches. Try another size or name.';
+    const q = $('g-q').value.trim().toLowerCase(), size = +$('g-n').value, hits = MOLECULES.filter(m => !q || [m.name, m.formula, m.aka || ''].some(t => t.toLowerCase().includes(q)));
+    const here = hits.filter(m => !size || m.n === size), wide = q && !here.length && hits.length > 0, L = wide ? hits : here, n = wide ? 0 : size;
+    $('g-list').innerHTML = L.map(m => `<button data-m="${m.id}">${molThumb(m)}${esc(m.name)}${m.aka ? ` (${esc(m.aka)})` : ''}<small>${m.n}-way, ${m.full ? 'with hydrogens' : 'skeleton'}</small></button>`).join('');
+    $('g-note').textContent = L.length ? `${wide ? `None in ${size}-way, so here is every size. ` : ''}${L.length} ${L.length > 1 ? 'shapes' : 'shape'}. ${n === S.jump.n ? 'Picking one replaces this point.' : `Picking one that is not ${S.jump.n}-way starts a new jump.`}` : 'Nothing matches. Try another size or name.';
   };
   list(); $('dlg-body').oninput = list;
   $('dlg-body').onclick = e => {
