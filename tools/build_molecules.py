@@ -1,7 +1,7 @@
 """Builds data/molecules.js: real 2D molecule geometry, computed by RDKit.
 
 Run:  pip install rdkit && python tools/build_molecules.py
-Add a molecule by adding a "Name|SMILES|kind" line below.
+Add a molecule by adding a "Name|SMILES|kind" line below, with "|other names" at the end if people search for them.
 Each molecule yields a skeleton (heavy atoms) and, when it stays uncrowded, an all-atom version.
 """
 import json, math, pathlib
@@ -145,6 +145,7 @@ Ibuprofen|CC(C)Cc1ccc(cc1)C(C)C(=O)O|famous
 Caffeine|Cn1cnc2c1c(=O)n(C)c(=O)n2C|famous
 Theobromine|Cn1cnc2c1c(=O)[nH]c(=O)n2C|famous
 Dopamine|NCCc1ccc(O)c(O)c1|famous
+Dimethyltryptamine|CN(C)CCc1c[nH]c2ccccc12|famous|DMT
 Serotonin|NCCc1c[nH]c2ccc(O)cc12|famous
 Adrenaline|CNCC(O)c1ccc(O)c(O)c1|famous
 Melatonin|COc1ccc2[nH]cc(CCNC(C)=O)c2c1|famous
@@ -194,7 +195,7 @@ def entry(name, mol, kind, full, formula):
 
 out, skipped = [], []
 for line in SRC.strip().splitlines():
-    name, smi, kind = line.split("|")
+    name, smi, kind, aka = (line.split("|") + [""])[:4]
     m = Chem.MolFromSmiles(smi)
     formula = CalcMolFormula(m).split("+")[0].split("-")[0]
     h = Chem.AddHs(m)
@@ -203,7 +204,9 @@ for line in SRC.strip().splitlines():
     if m.GetNumAtoms() == 1 or any(a.GetSymbol() == "H" for a in h.GetAtoms()) and h.GetNumAtoms() == 2: variants = [(h, True)]
     for mol, full in variants:
         e = entry(name, Chem.Mol(mol), kind, full, formula)
-        if e: out.append(e); got = True
+        if e:
+            if aka: e["aka"] = aka
+            out.append(e); got = True
     if not got: skipped.append(name)
 out.sort(key=lambda e: (e["n"], e["full"], e["name"]))
 root = pathlib.Path(__file__).resolve().parent.parent

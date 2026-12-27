@@ -1,5 +1,5 @@
 // Draws a point as SVG, seen from above. One geometry, three looks: sky, card, model.
-import { POSES, joint, toWorld, toLocal, gripPoint, elbowFor, isStretched, sideOf } from './body.js';
+import { POSES, joint, toWorld, gripAt, armOf, isStretched, sideOf } from './body.js';
 
 export const SUITS = ['#e8432d', '#1f6fe0', '#ffc21a', '#12a08a', '#f0559a', '#ff8a1f', '#7b4fd0', '#43b9ea', '#8a1f3c', '#5f8f1f', '#1b2f6b', '#c98a4b',
   '#e88a8a', '#0f6b5c', '#b9d63a', '#a13fb0', '#3a3f4a', '#e0b8d8', '#a84a10', '#6fd0b8', '#5a78a8', '#d8b400', '#7a5a48', '#b0c4d8'];
@@ -9,23 +9,11 @@ const mixc = (h, k, to) => '#' + [1, 3, 5].map(i => Math.round(parseInt(h.slice(
 const f = x => +x.toFixed(3);
 export const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 
-/** Local arm positions for one flyer, blended between free-flying and gripping by the grip's strength. */
-export function armsOf(pt, i) {
-  const a = pt.atoms[i], out = [];
-  for (let hand = 0; hand < 2; hand++) {
-    const side = sideOf(hand), rest = joint(a.p, 'hand', side), restE = joint(a.p, 'elbow', side);
-    let target = null, k = 0, bad = false, hold = false;
-    for (const g of pt.grips) {
-      const mine = g[0] === i && g[1] === hand, met = g[3] < 2 && g[2] === i && g[3] === hand;
-      if (mine || met) { target = toLocal(a, gripPoint(pt.atoms[g[0]], g[1], pt.atoms[g[2]], g[3])); k = g[4] ?? 1; bad = isStretched(pt.atoms, g); hold = true; break; }
-    }
-    const h = target ? [rest[0] + (target[0] - rest[0]) * k, rest[1] + (target[1] - rest[1]) * k] : rest.slice(0, 2);
-    let e = target ? elbowFor(a.p, side, h) : restE.slice(0, 2);
-    if (target && k < 1) e = [restE[0] + (e[0] - restE[0]) * k, restE[1] + (e[1] - restE[1]) * k];
-    out.push({ sh: joint(a.p, 'sh', side), elbow: e, hand: h, bad, hold: hold && k > .6 });
-  }
-  return out;
-}
+/** Both arms of a flyer, ready to draw. */
+export const armsOf = (pt, i) => [0, 1].map(h => {
+  const m = armOf(pt, i, h);
+  return { sh: joint(pt.atoms[i].p, 'sh', sideOf(h)), elbow: m.elbow, hand: m.hand, bad: !!m.grip && isStretched(pt, m.grip), hold: m.k > .6 };
+});
 
 export function bounds(points, pad = 1) {
   let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
@@ -87,8 +75,9 @@ export function pointSVG(pt, o) {
       }
     }
   }
-  pt.atoms.forEach((a, i) => {
-    const deg = f(-a.h * 180 / Math.PI), on = i === sel;
+  const order = pt.atoms.map((_, i) => i).sort((a, b) => (pt.atoms[a].z || 0) - (pt.atoms[b].z || 0)); // higher people on top
+  order.forEach(i => {
+    const a = pt.atoms[i], deg = f(-a.h * 180 / Math.PI), on = i === sel;
     if (look === 'model') {
       const [c, t, r] = ELEMENTS[a.el] || ELEMENTS.C, R = r * (POSES[a.p].family === 'flat' ? 1 : .86);
       const beak = `<path d="M${f(-R * .42)} ${f(-R * .86)}L0 ${f(-R * 1.42)}L${f(R * .42)} ${f(-R * .86)}z" fill="${SUITS[i % 24]}" stroke="#0b2a30" stroke-width=".03" stroke-linejoin="round"/>`;
@@ -100,7 +89,7 @@ export function pointSVG(pt, o) {
   });
   if (look !== 'model') {
     for (const g of pt.grips) if ((g[4] ?? 1) > .6) { // hands that hold on are drawn on top of the person they hold
-      const p = gripPoint(pt.atoms[g[0]], g[1], pt.atoms[g[2]], g[3]), bad = isStretched(pt.atoms, g);
+      const p = gripAt(pt, g), bad = isStretched(pt, g);
       out.push(`<circle cx="${f(p[0])}" cy="${f(-p[1])}" r="${look === 'card' ? .085 : .08}" fill="${bad ? '#ff2d2d' : look === 'card' ? '#111' : '#f6e3cf'}" stroke="${look === 'card' ? '#111' : '#3a2a20'}" stroke-width=".03" pointer-events="none"/>`);
     }
     if (tags) pt.atoms.forEach((a, i) => {
