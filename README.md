@@ -1,6 +1,6 @@
 # Molecule skydives
 
-A private site for coming up with skydiving formations. Every formation is a molecule: atoms are flyers, bonds are grips.
+A site for coming up with skydiving formations. Every formation is a molecule: atoms are flyers, bonds are grips.
 
 Benzene is a 6-way star. Cyclobutane with everyone in a pinwheel is a donut. Caffeine is a 14-way.
 
@@ -26,6 +26,12 @@ Then open http://localhost:5173. Saved jumps stay in that browser. On claude.ai 
 ```bash
 npm test
 ```
+
+## Publish
+
+Set the repository's Pages source to **GitHub Actions** in Settings > Pages.
+The Pages workflow tests and deploys the site on every push to `main`, including
+merges, and can also be run manually from the Actions tab.
 
 ## How a molecule becomes a formation
 
